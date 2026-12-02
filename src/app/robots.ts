@@ -7,44 +7,52 @@ export const revalidate = 3600;
 
 /**
  * AUREXA RESIN
- * Search Engine + AI Crawler Friendly Robots Configuration
+ * SEO + AI SEARCH OPTIMIZED ROBOTS.TXT
  *
- * Public website, products and images are crawlable.
- * Admin and private API routes are restricted.
+ * Search Crawlers: ALLOWED
+ * AI Training Crawlers: BLOCKED
+ * Admin & Private APIs: BLOCKED
+ * Public Product Media: ALLOWED
  */
 
 const DEFAULT_ROBOTS = `
-# All Search Engines
+# General Search Crawlers
 User-agent: *
 Allow: /
 Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
-# Google Search & Images
+# Google Search
 User-agent: Googlebot
 Allow: /
 Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
+# Google Images
 User-agent: Googlebot-Image
 Allow: /
-
-# Google AI Content Crawler
-User-agent: Google-Extended
-Allow: /
+Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
-# Microsoft Bing
+# Google AI Training / Non-Search Uses
+User-agent: Google-Extended
+Disallow: /
+
+# Google Other Crawler
+User-agent: GoogleOther
+Disallow: /
+
+# Bing Search
 User-agent: Bingbot
 Allow: /
 Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
-# ChatGPT Search
+# OpenAI ChatGPT Search
 User-agent: OAI-SearchBot
 Allow: /
 Allow: /api/media/
@@ -58,63 +66,67 @@ Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
-# OpenAI GPTBot
+# OpenAI Model Training BLOCKED
 User-agent: GPTBot
-Allow: /
-Allow: /api/media/
-Disallow: /admin
-Disallow: /api/
+Disallow: /
 
-# Perplexity AI
+# Perplexity Search
 User-agent: PerplexityBot
 Allow: /
 Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
-# Anthropic Claude
-User-agent: ClaudeBot
+# Anthropic Claude Search
+User-agent: Claude-SearchBot
 Allow: /
 Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
-User-agent: anthropic-ai
+# Claude User Browsing
+User-agent: Claude-User
 Allow: /
+Allow: /api/media/
 Disallow: /admin
 Disallow: /api/
 
-# Other Search Engines & AI Crawlers
+# Anthropic Model Training BLOCKED
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+# DuckDuckGo Search
 User-agent: DuckDuckBot
 Allow: /
 Disallow: /admin
 Disallow: /api/
 
+# Apple Search
 User-agent: Applebot
 Allow: /
 Disallow: /admin
 Disallow: /api/
 
+# Amazon Crawler BLOCKED
 User-agent: Amazonbot
-Allow: /
-Disallow: /admin
-Disallow: /api/
+Disallow: /
 
+# Meta AI Crawler BLOCKED
 User-agent: Meta-ExternalAgent
-Allow: /
-Disallow: /admin
-Disallow: /api/
+Disallow: /
 
+# ByteDance Crawler BLOCKED
 User-agent: Bytespider
-Allow: /
-Disallow: /admin
-Disallow: /api/
+Disallow: /
 
+# Cohere AI Crawler BLOCKED
 User-agent: cohere-ai
-Allow: /
-Disallow: /admin
-Disallow: /api/
+Disallow: /
 
+# You.com Search
 User-agent: YouBot
 Allow: /
 Disallow: /admin
@@ -132,7 +144,7 @@ interface RobotsRule {
 export default async function robots(): Promise<MetadataRoute.Robots> {
   let body = DEFAULT_ROBOTS;
 
-  // Load custom robots.txt from database if available
+  // Load custom robots.txt from database
   try {
     const setting = await db.siteSetting.findUnique({
       where: { key: "robotsTxt" },
@@ -142,12 +154,12 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       body = setting.value;
     }
   } catch {
-    // Use default robots configuration
+    // Use default configuration if database fails
   }
 
   const rules = parseRobots(body);
 
-  // Extract all sitemap URLs
+  // Extract sitemap URLs
   const sitemapMatches = Array.from(
     body.matchAll(/^\s*Sitemap:\s*(\S+)/gim),
     (match) => match[1]
@@ -171,13 +183,12 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
 
 /**
  * Parse robots.txt into Next.js MetadataRoute.Robots rules.
- * Supports multiple user agents and multiple Allow/Disallow rules.
  */
 function parseRobots(body: string): RobotsRule[] {
   const rules: RobotsRule[] = [];
 
-  let agents: string[] = [];
   let current: RobotsRule | null = null;
+  let agents: string[] = [];
 
   for (const line of body.split(/\r?\n/)) {
     const clean = line.split("#")[0].trim();
@@ -196,17 +207,18 @@ function parseRobots(body: string): RobotsRule[] {
       if (current) {
         rules.push(current);
         current = null;
-        agents = [];
       }
 
       agents.push(value);
     } else if (key === "allow" || key === "disallow") {
       if (!current) {
         current = {
-          userAgent: agents.length === 1 ? agents[0] : [...agents],
+          userAgent:
+            agents.length === 1 ? agents[0] : [...agents],
           allow: [],
           disallow: [],
         };
+
         agents = [];
       }
 

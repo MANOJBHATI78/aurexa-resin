@@ -1,5 +1,3 @@
-
-import type { MetadataRoute } from "next";
 import { db } from "@/lib/db";
 import { SITE_URL } from "@/lib/seo";
 
@@ -9,14 +7,16 @@ export const revalidate = 3600;
  * AUREXA RESIN
  * SEO + AI SEARCH OPTIMIZED ROBOTS.TXT
  *
+ * Content-Signal: global declaration for AI crawlers
  * Search Crawlers: ALLOWED
- * AI Training Crawlers: BLOCKED
+ * AI Training Crawlers: BLOCKED (per-bot rules below)
  * Admin & Private APIs: BLOCKED
  * Public Product Media: ALLOWED
  */
 
-const DEFAULT_ROBOTS = `
-# General Search Crawlers
+const CONTENT_SIGNAL = "Content-Signal: search=yes, ai-train=no";
+
+const DEFAULT_ROBOTS = `# General Search Crawlers
 User-agent: *
 Allow: /
 Allow: /api/media/
@@ -135,13 +135,7 @@ Disallow: /api/
 Sitemap: ${SITE_URL}/sitemap.xml
 `;
 
-interface RobotsRule {
-  userAgent: string | string[];
-  allow?: string[];
-  disallow?: string[];
-}
-
-export default async function robots(): Promise<MetadataRoute.Robots> {
+export async function GET() {
   let body = DEFAULT_ROBOTS;
 
   // Load custom robots.txt from database
@@ -157,82 +151,14 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     // Use default configuration if database fails
   }
 
-  const rules = parseRobots(body);
-
-  // Extract sitemap URLs
-  const sitemapMatches = Array.from(
-    body.matchAll(/^\s*Sitemap:\s*(\S+)/gim),
-    (match) => match[1]
-  );
-
-  return {
-    rules: rules.length
-      ? rules
-      : [
-          {
-            userAgent: "*",
-            allow: ["/", "/api/media/"],
-            disallow: ["/admin", "/api/"],
-          },
-        ],
-    sitemap: sitemapMatches.length
-      ? sitemapMatches
-      : [`${SITE_URL}/sitemap.xml`],
-  };
-}
-
-/**
- * Parse robots.txt into Next.js MetadataRoute.Robots rules.
- */
-function parseRobots(body: string): RobotsRule[] {
-  const rules: RobotsRule[] = [];
-
-  let current: RobotsRule | null = null;
-  let agents: string[] = [];
-
-  for (const line of body.split(/\r?\n/)) {
-    const clean = line.split("#")[0].trim();
-
-    if (!clean) continue;
-
-    const separator = clean.indexOf(":");
-    if (separator === -1) continue;
-
-    const key = clean.slice(0, separator).trim().toLowerCase();
-    const value = clean.slice(separator + 1).trim();
-
-    if (!value) continue;
-
-    if (key === "user-agent") {
-      if (current) {
-        rules.push(current);
-        current = null;
-      }
-
-      agents.push(value);
-    } else if (key === "allow" || key === "disallow") {
-      if (!current) {
-        current = {
-          userAgent:
-            agents.length === 1 ? agents[0] : [...agents],
-          allow: [],
-          disallow: [],
-        };
-
-        agents = [];
-      }
-
-      if (key === "allow") {
-        current.allow!.push(value);
-      } else {
-        current.disallow!.push(value);
-      }
-    }
+  // Declare content signals for AI crawlers unless custom robots already has one
+  if (!/^content-signal:/im.test(body)) {
+    body = `${CONTENT_SIGNAL}\n\n${body.trimStart()}`;
   }
 
-  if (current) {
-    rules.push(current);
-  }
-
-  return rules;
+  return new Response(body, {
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+    },
+  });
 }

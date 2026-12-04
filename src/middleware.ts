@@ -9,6 +9,26 @@ export function middleware(req: NextRequest) {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-pathname", pathname);
 
+  // Content negotiation: serve the Markdown site summary (/llms.txt) to AI
+  // agents that explicitly ask for text/markdown instead of HTML
+  const accept = req.headers.get("accept") || "";
+  const isAssetOrSpecial =
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/api") ||
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/feeds") ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/llms.txt" ||
+    pathname === "/favicon.ico" ||
+    /\.(xml|txt|json|ico|jpe?g|png|webp|svg|gif|mp4|webm)$/i.test(pathname);
+  if (req.method === "GET" && accept.includes("text/markdown") && !isAssetOrSpecial) {
+    const mdUrl = req.nextUrl.clone();
+    mdUrl.pathname = "/llms.txt";
+    mdUrl.search = "";
+    return NextResponse.rewrite(mdUrl);
+  }
+
   // Protect /admin routes (full token verification happens server-side in layout/API)
   if (pathname.startsWith("/admin") && pathname !== "/admin/login") {
     const token = req.cookies.get(SESSION_COOKIE)?.value;

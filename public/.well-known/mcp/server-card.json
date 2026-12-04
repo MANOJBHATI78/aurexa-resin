@@ -1,0 +1,9 @@
+{
+  "name": "Aurexa Resin",
+  "version": "1.0.0",
+  "description": "Website of Aurexa Resin, an epoxy resin manufacturer and supplier. Public information endpoints for AI agents: /llms.txt (Markdown site summary), /sitemap.xml (all pages), /api/search?q= (product search).",
+  "endpoint": "https://www.aurexaresin.com",
+  "capabilities": {
+    "resources": ["llms.txt", "sitemap.xml", "api/search"]
+  }
+}

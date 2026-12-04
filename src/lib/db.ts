@@ -1,3 +1,5 @@
+import fs from 'fs'
+import path from 'path'
 import { PrismaClient } from '@prisma/client'
 
 /**
@@ -28,6 +30,23 @@ function createPrismaClient(): PrismaClient {
       adapter,
       log: process.env.NODE_ENV === 'development' ? [] : undefined,
     })
+  }
+
+  // Resolve a relative SQLite path to an absolute one. The standalone server
+  // runs from .next/standalone, where the schema-relative `file:../db/...`
+  // from the build does not resolve — pick the first base dir that actually
+  // has the file (repo root during build/dev, standalone dir in production).
+  const rawUrl = process.env.DATABASE_URL || 'file:./db/custom.db'
+  if (rawUrl.startsWith('file:') && !path.isAbsolute(rawUrl.slice(5))) {
+    const rel = rawUrl.slice(5)
+    const bases = [process.cwd(), path.join(process.cwd(), '..'), path.join(process.cwd(), '..', '..')]
+    for (const base of bases) {
+      const abs = path.resolve(base, rel)
+      if (fs.existsSync(abs)) {
+        process.env.DATABASE_URL = `file:${abs}`
+        break
+      }
+    }
   }
 
   return new PrismaClient({

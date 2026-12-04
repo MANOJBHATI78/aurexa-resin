@@ -7,7 +7,6 @@ export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = SITE_URL;
-  await ensureLandingSource();
 
   // Static routes
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -23,6 +22,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   try {
+    // Build-time DB can be unreachable in CI — sitemap then falls back to
+    // static routes only (same as the queries below failing).
+    await ensureLandingSource();
     const [products, categories, posts, pages, landings, locations, apps] = await Promise.all([
       db.product.findMany({ where: { published: true, noindex: false }, select: { slug: true, updatedAt: true } }),
       db.category.findMany({ where: { published: true, noindex: false }, select: { slug: true, updatedAt: true } }),

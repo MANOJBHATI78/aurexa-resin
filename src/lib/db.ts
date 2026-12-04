@@ -1,4 +1,5 @@
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { PrismaClient } from '@prisma/client'
 
@@ -33,19 +34,42 @@ function createPrismaClient(): PrismaClient {
   }
 
   // Resolve a relative SQLite path to an absolute one. The standalone server
-  // runs from .next/standalone, where the schema-relative `file:../db/...`
-  // from the build does not resolve — pick the first base dir that actually
-  // has the file (repo root during build/dev, standalone dir in production).
+  // can be started from different dirs per host (app root vs
+  // .next/standalone), so try the schema-relative `file:../db/...` AND the
+  // stripped `db/...` against a few base dirs and keep the first that exists.
   const rawUrl = process.env.DATABASE_URL || 'file:./db/custom.db'
   if (rawUrl.startsWith('file:') && !path.isAbsolute(rawUrl.slice(5))) {
     const rel = rawUrl.slice(5)
+    const stripped = rel.replace(/^(?:\.\.?\/)+/, '')
     const bases = [process.cwd(), path.join(process.cwd(), '..'), path.join(process.cwd(), '..', '..')]
-    for (const base of bases) {
-      const abs = path.resolve(base, rel)
-      if (fs.existsSync(abs)) {
-        process.env.DATABASE_URL = `file:${abs}`
-        break
+    const candidates = bases.flatMap((base) => [path.resolve(base, rel), path.resolve(base, stripped)])
+    const found = candidates.find((candidate) => fs.existsSync(candidate))
+    if (found) process.env.DATABASE_URL = `file:${found}`
+  }
+
+  // Production (Hostinger etc.): every publish creates a fresh version dir,
+  // so a DB resolved inside it would reset products/inquiries/media on each
+  // deploy. Keep the live database in a stable per-user data dir instead and
+  // seed it from the bundled copy on first run (media lives in the DB, so
+  // this also preserves uploads). Set AUREXA_DATA_DIR to override the dir.
+  const prodUrl = process.env.DATABASE_URL || ''
+  if (process.env.NODE_ENV === 'production' && prodUrl.startsWith('file:')) {
+    const bundledDb = path.resolve(process.cwd(), prodUrl.slice(5))
+    if (fs.existsSync(bundledDb)) {
+      const dataDir = process.env.AUREXA_DATA_DIR || path.join(os.homedir(), 'aurexa-data')
+      const liveDb = path.join(dataDir, 'custom.db')
+      if (!fs.existsSync(liveDb)) {
+        try {
+          fs.mkdirSync(dataDir, { recursive: true })
+          fs.copyFileSync(bundledDb, liveDb)
+          for (const side of ['-wal', '-shm']) {
+            if (fs.existsSync(bundledDb + side)) fs.copyFileSync(bundledDb + side, liveDb + side)
+          }
+        } catch {
+          // data dir not writable — fall back to the bundled copy
+        }
       }
+      if (fs.existsSync(liveDb)) process.env.DATABASE_URL = `file:${liveDb}`
     }
   }
 
